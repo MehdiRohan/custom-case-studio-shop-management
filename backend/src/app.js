@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -16,8 +18,11 @@ import { sendSuccess, sendError, AppError } from './utils/response.js';
 import {
   ensureDirectories,
   getLocalNetworkUrls,
-  isLocalNetworkOrigin,
+  isOriginAllowedForRequest,
 } from './utils/helpers.js';
+
+const FRONTEND_DIST_DIR = path.resolve(PATHS.ROOT_DIR, '../frontend/dist');
+const FRONTEND_INDEX_FILE = path.join(FRONTEND_DIST_DIR, 'index.html');
 
 const app = express();
 
@@ -34,7 +39,7 @@ if (process.env.TRUST_PROXY === 'true') {
   app.set('trust proxy', 1);
 }
 
-// Security headers tuned so LAN devices (Samsung Tab PWA) can load /uploads images safely
+// Security headers tuned so LAN & tunnel PWAs can load /uploads and Socket.io safely
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -44,6 +49,7 @@ app.use(
       directives: {
         defaultSrc: ["'self'"],
         baseUri: ["'self'"],
+        connectSrc: ["'self'", 'ws:', 'wss:'],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
@@ -55,20 +61,19 @@ app.use(
   })
 );
 
-// Dynamic CORS allowing configured frontends + local Wi-Fi origins in dev only
+// Dynamic CORS allowing same-host URLs (e.g. Cloudflare Tunnel), CLIENT_URLS, and dev LAN
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      if (ENV.CLIENT_URLS.includes(origin)) return callback(null, true);
-      if (ENV.IS_DEV && ENV.ALLOW_LOCAL_NETWORK_CORS && isLocalNetworkOrigin(origin)) {
-        return callback(null, true);
-      }
-      return callback(new AppError(`CORS blocked for origin: ${origin}`, 403, 'CORS_BLOCKED'));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Station-Code', 'X-Station-Role'],
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    if (isOriginAllowedForRequest(origin, req)) {
+      return callback(null, {
+        origin: origin || true,
+        credentials: true,
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Station-Code', 'X-Station-Role'],
+      });
+    }
+    return callback(new AppError(`CORS blocked for origin: ${origin}`, 403, 'CORS_BLOCKED'));
   })
 );
 
@@ -100,17 +105,8 @@ app.use(
   })
 );
 
-// Root service summary
-app.get('/', (_req, res) => {
-  return sendSuccess(
-    res,
-    {
-      service: `${ENV.SHOP_NAME} API`,
-      environment: ENV.IS_PROD ? 'production' : ENV.NODE_ENV,
-      healthCheck: '/api/health',
-    },
-    'Custom Phone Case Selection System backend is running'
-  );
+app.use('/uploads', (_req, res) => {
+  return sendError(res, 'Uploaded file not found', 404, 'FILE_NOT_FOUND');
 });
 
 // Health and LAN discovery endpoint (redacts network/error details in production)
@@ -144,8 +140,46 @@ app.get('/api/health', async (_req, res) => {
   return sendSuccess(res, payload, 'Server and database are healthy');
 });
 
-// Mount API routes
+// Mount API routes and strict API 404 handler
 app.use('/api', apiRoutes);
+app.use('/api', (req, res) => {
+  return sendError(
+    res,
+    `Route not found: ${req.method} ${req.originalUrl}`,
+    404,
+    'ROUTE_NOT_FOUND'
+  );
+});
+
+// Serve built frontend/dist SPA automatically when present (single-port tunnel & production support)
+if (process.env.SERVE_FRONTEND !== 'false' && fs.existsSync(FRONTEND_INDEX_FILE)) {
+  app.use(
+    express.static(FRONTEND_DIST_DIR, {
+      index: false,
+      maxAge: ENV.IS_PROD ? '7d' : '0',
+    })
+  );
+
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) {
+      return next();
+    }
+    return res.sendFile(FRONTEND_INDEX_FILE);
+  });
+} else {
+  // Root API summary when frontend/dist is not built
+  app.get('/', (_req, res) => {
+    return sendSuccess(
+      res,
+      {
+        service: `${ENV.SHOP_NAME} API`,
+        environment: ENV.IS_PROD ? 'production' : ENV.NODE_ENV,
+        healthCheck: '/api/health',
+      },
+      'Custom Phone Case Selection System backend is running'
+    );
+  });
+}
 
 // 404 Not Found handler for unmatched routes
 app.use((req, res) => {

@@ -59,16 +59,42 @@ function readInitialState() {
   }
 }
 
+function isLocalHostOrLan() {
+  try {
+    const host = window.location.hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.') ||
+      host.endsWith('.local')
+    );
+  } catch {
+    return true;
+  }
+}
+
 function resolveStationCode() {
   try {
     const params = new URLSearchParams(window.location.search);
     const fromQuery = params.get('station');
     if (fromQuery && fromQuery.trim()) {
-      const code = fromQuery.trim().toUpperCase();
-      localStorage.setItem('case_studio_station_code', code);
-      return code;
+      const code = fromQuery.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+      if (code) {
+        localStorage.setItem('case_studio_station_code', code);
+        return code;
+      }
     }
-    return localStorage.getItem('case_studio_station_code') || 'TAB-KIOSK-01';
+    const stored = localStorage.getItem('case_studio_station_code');
+    if (stored) return stored;
+
+    if (isLocalHostOrLan()) {
+      return 'TAB-KIOSK-01';
+    }
+
+    const generated = `WEB-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    localStorage.setItem('case_studio_station_code', generated);
+    return generated;
   } catch {
     return 'TAB-KIOSK-01';
   }

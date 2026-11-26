@@ -170,6 +170,32 @@ export function isLocalNetworkOrigin(origin) {
   }
 }
 
+export function isSameHostOrigin(origin, req) {
+  if (!origin || typeof origin !== 'string' || !req) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost =
+      process.env.TRUST_PROXY === 'true' ? req.headers['x-forwarded-host'] : null;
+    const rawHost = String(forwardedHost || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(originHost && rawHost && originHost === rawHost);
+  } catch {
+    return false;
+  }
+}
+
+export function isOriginAllowedForRequest(origin, req) {
+  if (!origin) return true;
+  if (ENV.CLIENT_URLS.includes(origin)) return true;
+  if (isSameHostOrigin(origin, req)) return true;
+  if (ENV.IS_DEV && ENV.ALLOW_LOCAL_NETWORK_CORS && isLocalNetworkOrigin(origin)) {
+    return true;
+  }
+  return false;
+}
+
 export function ensureDirectories(dirs = []) {
   for (const dirPath of dirs) {
     if (dirPath && !fs.existsSync(dirPath)) {
