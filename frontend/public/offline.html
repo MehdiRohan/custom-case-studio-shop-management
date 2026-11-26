@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#4f46e5" />
+    <title>Offline — Custom Case Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #f8fafc;
+        color: #0f172a;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 480px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 24px;
+        padding: 36px 28px;
+        text-align: center;
+        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.08);
+      }
+      .badge {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 20px;
+        border-radius: 20px;
+        background: #eef2ff;
+        color: #4f46e5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 24px;
+        font-weight: 800;
+      }
+      p {
+        margin: 0 0 24px;
+        font-size: 15px;
+        line-height: 1.55;
+        color: #475569;
+      }
+      .tips {
+        margin: 0 0 24px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        text-align: left;
+        font-size: 13px;
+        color: #334155;
+      }
+      .tips li + li {
+        margin-top: 6px;
+      }
+      button {
+        width: 100%;
+        height: 54px;
+        border: none;
+        border-radius: 16px;
+        background: #4f46e5;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+      .status {
+        margin-top: 14px;
+        font-size: 12px;
+        color: #64748b;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2" y1="2" x2="22" y2="22" />
+          <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+          <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+          <circle cx="12" cy="20" r="1" />
+        </svg>
+      </div>
+      <h1>Shop Server Offline</h1>
+      <p>
+        This tablet cannot reach the Custom Case Studio server on the local network right now.
+      </p>
+      <ul class="tips">
+        <li>Verify that the Samsung Tab is connected to the shop Wi-Fi network.</li>
+        <li>Check that the backend server is running on the shop counter PC.</li>
+      </ul>
+      <button type="button" onclick="retryConnection()">Retry Connection</button>
+      <div id="status" class="status">Waiting for local network connection...</div>
+    </main>
+
+    <script>
+      async function retryConnection() {
+        const statusEl = document.getElementById('status');
+        statusEl.textContent = 'Checking server...';
+        try {
+          const res = await fetch('/api/health', { cache: 'no-store' });
+          if (res.ok) {
+            window.location.replace('/');
+            return;
+          }
+        } catch (err) {
+          // Still offline
+        }
+        statusEl.textContent = 'Still offline — retrying automatically in 5 seconds...';
+      }
+
+      window.addEventListener('online', retryConnection);
+      setInterval(retryConnection, 5000);
+    </script>
+  </body>
+</html>

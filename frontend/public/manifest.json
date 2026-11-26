@@ -1,0 +1,46 @@
+{
+  "name": "Custom Case Studio",
+  "short_name": "Case Studio",
+  "description": "Custom Phone Case Selection System for Samsung Tab kiosk and shop counter PC.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "categories": ["shopping", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Start Designing",
+      "short_name": "Design",
+      "description": "Select your phone brand and model",
+      "url": "/brands"
+    },
+    {
+      "name": "Browse Designs",
+      "short_name": "Gallery",
+      "description": "Explore studio phone case artwork",
+      "url": "/designs"
+    }
+  ]
+}

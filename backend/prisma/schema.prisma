@@ -1,0 +1,282 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CaseFinish {
+  MATTE
+  GLOSSY
+  CLEAR
+  FROSTED
+  MAGSAFE
+  RUGGED
+  LEATHER
+}
+
+enum DesignSource {
+  CATALOG
+  CUSTOMER_UPLOAD
+  CUSTOM_TEXT
+  COLLAGE
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING
+  CONFIRMED
+  PRINTING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderPriority {
+  NORMAL
+  EXPRESS
+}
+
+enum StationRole {
+  KIOSK_TABLET
+  ADMIN_PC
+  PRINT_STATION
+}
+
+enum StaffRole {
+  ADMIN
+  OPERATOR
+}
+
+model PhoneBrand {
+  id        Int          @id @default(autoincrement())
+  name      String       @unique
+  slug      String       @unique
+  logoUrl   String?
+  sortOrder Int          @default(0)
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  models    PhoneModel[]
+
+  @@index([isActive, sortOrder])
+}
+
+model PhoneModel {
+  id             Int                   @id @default(autoincrement())
+  brandId        Int
+  brand          PhoneBrand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name           String
+  slug           String                @unique
+  modelCode      String?               @unique
+  dimensionsMm   Json?
+  cameraLayout   String                @default("standard")
+  mockupImageUrl String?
+  maskImageUrl   String?
+  isPopular      Boolean               @default(false)
+  isActive       Boolean               @default(true)
+  sortOrder      Int                   @default(0)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  caseStocks     PhoneModelCaseStock[]
+  orderItems     OrderItem[]
+
+  @@unique([brandId, name])
+  @@index([brandId, isActive, sortOrder])
+  @@index([isPopular, isActive])
+}
+
+model CaseType {
+  id              Int                   @id @default(autoincrement())
+  name            String                @unique
+  slug            String                @unique
+  description     String?
+  material        String
+  finish          CaseFinish            @default(MATTE)
+  basePrice       Decimal               @db.Decimal(10, 2)
+  printSetupFee   Decimal               @default(0) @db.Decimal(10, 2)
+  supportsMagSafe Boolean               @default(false)
+  isActive        Boolean               @default(true)
+  sortOrder       Int                   @default(0)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  modelStocks     PhoneModelCaseStock[]
+  orderItems      OrderItem[]
+
+  @@index([isActive, sortOrder])
+}
+
+model PhoneModelCaseStock {
+  id            Int        @id @default(autoincrement())
+  phoneModelId  Int
+  phoneModel    PhoneModel @relation(fields: [phoneModelId], references: [id], onDelete: Cascade)
+  caseTypeId    Int
+  caseType      CaseType   @relation(fields: [caseTypeId], references: [id], onDelete: Cascade)
+  blankColor    String     @default("Black")
+  sku           String     @unique
+  stockQty      Int        @default(0)
+  lowStockAlert Int        @default(5)
+  priceOverride Decimal?   @db.Decimal(10, 2)
+  isAvailable   Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([phoneModelId, caseTypeId, blankColor])
+  @@index([isAvailable, stockQty])
+}
+
+model DesignCategory {
+  id          Int              @id @default(autoincrement())
+  name        String           @unique
+  slug        String           @unique
+  description String?
+  iconName    String?
+  sortOrder   Int              @default(0)
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  designs     DesignTemplate[]
+
+  @@index([isActive, sortOrder])
+}
+
+model DesignTemplate {
+  id           Int            @id @default(autoincrement())
+  categoryId   Int
+  category     DesignCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  title        String
+  slug         String         @unique
+  tags         String[]       @default([])
+  imageUrl     String
+  thumbnailUrl String?
+  extraPrice   Decimal        @default(0) @db.Decimal(10, 2)
+  isFeatured   Boolean        @default(false)
+  isActive     Boolean        @default(true)
+  usageCount   Int            @default(0)
+  sortOrder    Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  orderItems   OrderItem[]
+
+  @@index([categoryId, isActive, sortOrder])
+  @@index([isFeatured, isActive])
+}
+
+model UploadedAsset {
+  id           String      @id @default(uuid())
+  originalName String
+  storedName   String      @unique
+  mimeType     String
+  sizeBytes    Int
+  filePath     String
+  publicUrl    String
+  widthPx      Int?
+  heightPx     Int?
+  uploadedFrom StationRole @default(KIOSK_TABLET)
+  createdAt    DateTime    @default(now())
+  orderItems   OrderItem[]
+
+  @@index([createdAt])
+}
+
+model Order {
+  id             String           @id @default(uuid())
+  orderCode      String           @unique
+  customerName   String?
+  customerPhone  String?
+  stationId      String?
+  status         OrderStatus      @default(PENDING)
+  priority       OrderPriority    @default(NORMAL)
+  subtotal       Decimal          @db.Decimal(10, 2)
+  discountAmount Decimal          @default(0) @db.Decimal(10, 2)
+  totalAmount    Decimal          @db.Decimal(10, 2)
+  notes          String?
+  printStartedAt DateTime?
+  readyAt        DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  items          OrderItem[]
+  statusLogs     OrderStatusLog[]
+
+  @@index([status, createdAt])
+  @@index([stationId, createdAt])
+}
+
+model OrderItem {
+  id                String          @id @default(uuid())
+  orderId           String
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  phoneModelId      Int
+  phoneModel        PhoneModel      @relation(fields: [phoneModelId], references: [id], onDelete: Restrict)
+  caseTypeId        Int
+  caseType          CaseType        @relation(fields: [caseTypeId], references: [id], onDelete: Restrict)
+  blankColor        String          @default("Black")
+  designSource      DesignSource    @default(CATALOG)
+  designTemplateId  Int?
+  designTemplate    DesignTemplate? @relation(fields: [designTemplateId], references: [id], onDelete: SetNull)
+  uploadedAssetId   String?
+  uploadedAsset     UploadedAsset?  @relation(fields: [uploadedAssetId], references: [id], onDelete: SetNull)
+  customText        String?
+  customizationJson Json?
+  previewImageUrl   String?
+  printFileUrl      String?
+  quantity          Int             @default(1)
+  unitPrice         Decimal         @db.Decimal(10, 2)
+  lineTotal         Decimal         @db.Decimal(10, 2)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([orderId])
+  @@index([phoneModelId, caseTypeId])
+}
+
+model OrderStatusLog {
+  id         Int          @id @default(autoincrement())
+  orderId    String
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  changedBy  String?
+  note       String?
+  createdAt  DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model DeviceStation {
+  id            String      @id @default(uuid())
+  stationCode   String      @unique
+  name          String
+  role          StationRole @default(KIOSK_TABLET)
+  ipAddress     String?
+  isOnline      Boolean     @default(false)
+  lastSeenAt    DateTime    @default(now())
+  activeOrderId String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([role, isOnline])
+}
+
+model StaffUser {
+  id          Int       @id @default(autoincrement())
+  username    String    @unique
+  displayName String
+  role        StaffRole @default(OPERATOR)
+  pinHash     String
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ShopSetting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
